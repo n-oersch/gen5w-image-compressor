@@ -2,7 +2,7 @@
 #include <cstdlib>
 #include <string>
 
-#include "src/compress.cpp"
+#include "lz4.hpp"
 
 // Empty if the option is not set.
 struct Options {
@@ -114,9 +114,9 @@ int main(int argc, char* argv[]) {
     FileNames files = setFileNames(options);
 
     if (!options.compress.empty()) {
-        compressAstc(files.decompressed, files.compressedData, files.compressedHeader);
+        lz4::compress(files.decompressed, files.compressedData, files.compressedHeader);
     } else {
-        decompress(files.compressedData, files.compressedHeader, files.decompressed);
+        lz4::decompress(files.compressedData, files.compressedHeader, files.decompressed);
     }
     return 0;
 }

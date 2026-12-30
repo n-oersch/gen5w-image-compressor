@@ -5,7 +5,11 @@
 #include <iterator>
 #include <string>
 
-#include "../lz4/lz4.c"
+#include <lz4.h>
+
+#include "lz4.hpp"
+
+namespace lz4 {
 
 const std::string ENCODED_HEADER = "\tLZ_ENJOYTOOLS\t";
 
@@ -80,7 +84,7 @@ void decompress(const std::string& dataFile, const std::string& headerFile, cons
 /**
  * Compresses ASTC files into a header and a lz4 data file
  */
-void compressAstc(const std::string& inFile, const std::string& dataFile, const std::string& headerFile) {const std::string ASTC_MAGIC = "\x13\xAB\xA1\x5C";
+void compress(const std::string& inFile, const std::string& dataFile, const std::string& headerFile) {const std::string ASTC_MAGIC = "\x13\xAB\xA1\x5C";
     const std::size_t ASTC_HEADER_SIZE = 16;
     const std::string file = readFile(inFile);
     if (file.size() <= ASTC_HEADER_SIZE || file.rfind(ASTC_MAGIC, 0) != 0) {
@@ -102,7 +106,7 @@ void compressAstc(const std::string& inFile, const std::string& dataFile, const 
     if (written <= 0) {
         fail("File could not be compressed: \"" + inFile + "\"");
     }
-    result.resize(written);  // cut off the unused rest
+    result.resize(written);  // cut off the unused buffer
 
     // write header
     const std::string header = file.substr(0, ASTC_HEADER_SIZE);
@@ -113,71 +117,4 @@ void compressAstc(const std::string& inFile, const std::string& dataFile, const 
     writeFile(dataFile,  ENCODED_HEADER + sizeField + result);
 }
 
-//void compress(char* filename, char* outputfile) {
-//    FILE *fp_in = NULL;
-//    FILE *fp_out = NULL;
-//
-//    size_t B = 0;
-//    char buf[ENCODED_HEADER_LEN + 1] = { 0, };
-//
-//    char *result_buffer;
-//    char *result;
-//    size_t buf_len;
-//    uint32_t result_len;
-//
-//    size_t extract_len;
-//
-//    char compress_filename[256];
-//    char decompress_filename[256];
-//
-//
-//    /* Compress */
-//    // 파일 준비
-//    if (argc != 2) {
-//        fprintf(stderr, "Usage: filename.\n");
-//        exit(0);
-//    }
-//
-//    fp_in = fopen((char *)argv[1], "rb");
-//    if (fp_in == NULL) {
-//        fprintf(stderr, "File not found(%s)\n", argv[1]);
-//        exit(0);
-//    }
-//
-//    sprintf(compress_filename, "%s.lz4", argv[1]);
-//    fp_out = fopen(compress_filename, "wb");
-//    if (fp_out == NULL) {
-//        exit(0);
-//    }
-//
-//    fseek(fp_in, 0, SEEK_END);
-//    buf_len = ftell(fp_in);
-//    rewind(fp_in);
-//
-//    if (buf_len < 20) {
-//        printf("Data is small.(must be > 20)\n");
-//
-//        fclose(fp_in);
-//        fclose(fp_out);
-//        exit(0);
-//    }
-//
-//    result_buffer = (char*)malloc(buf_len + 1);
-//    memset(result_buffer, 0, sizeof(char)*buf_len);
-//    result = (char*)malloc(buf_len + 1);
-//    memset(result, 0, sizeof(char)*buf_len);
-//
-//    B = fread(result_buffer, (size_t)sizeof(char), (size_t)(buf_len), fp_in);
-//
-//    result_len = LZ4_compress_default(result_buffer, result, (int)buf_len, LZ4_compressBound((int)buf_len));
-//
-//    fwrite(ENCODED_HEADER, ENCODED_HEADER_LEN, 1, fp_out);
-//    fwrite(&buf_len, sizeof(size_t), 1, fp_out);
-//    fwrite(result, result_len, 1, fp_out);
-//
-//    fclose(fp_in);
-//    fclose(fp_out);
-//
-//    free(result);
-//    free(result_buffer);
-//}
+}

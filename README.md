@@ -1,5 +1,12 @@
 # Gen5w image compressor
 This tool can Compress & Decompress images for the HMC and KIA Gen5w headunits, so modifed image files can be pushed to the headunit to customize its appearance.
+## Building
+The project uses [CMake](https://cmake.org).
+```shell
+cmake -B build
+cmake --build build
+```
+The executable is then available as `build/g5wIC`.
 ## Usage
 #### Decompression
 The ASTC image files on the headunit are split into `.header` and compressed, unreadable `.lz4` files. One is the original header, while the other is a weirdly compressed `lz4` file.
