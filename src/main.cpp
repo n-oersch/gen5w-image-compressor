@@ -1,7 +1,9 @@
 #include <cstdio>
 #include <cstdlib>
+#include <stdexcept>
 #include <string>
 
+#include "files.hpp"
 #include "lz4.hpp"
 
 // Empty if the option is not set.
@@ -114,9 +116,26 @@ int main(int argc, char* argv[]) {
     FileNames files = setFileNames(options);
 
     if (!options.compress.empty()) {
-        lz4::compress(files.decompressed, files.compressedData, files.compressedHeader);
+        const std::string astc = readFile(files.decompressed);
+        try {
+            std::string header;
+            std::string data;
+            lz4::compress(astc, &header, &data);
+            writeFile(files.compressedHeader, header);
+            writeFile(files.compressedData, data);
+        } catch (const std::runtime_error& error) {
+            fail(std::string(error.what()) + ": \"" + files.decompressed + "\"");
+        }
     } else {
-        lz4::decompress(files.compressedData, files.compressedHeader, files.decompressed);
+        const std::string header = readFile(files.compressedHeader);
+        const std::string data = readFile(files.compressedData);
+        try {
+            std::string astc;
+            lz4::decompress(header, data, &astc);
+            writeFile(files.decompressed, astc);
+        } catch (const std::runtime_error& error) {
+            fail(std::string(error.what()) + ": \"" + files.compressedData + "\"");
+        }
     }
     return 0;
 }

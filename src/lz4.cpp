@@ -1,8 +1,5 @@
 #include <cstdint>
-#include <cstdlib>
-#include <fstream>
-#include <iostream>
-#include <iterator>
+#include <stdexcept>
 #include <string>
 
 #include <lz4.h>
@@ -14,58 +11,19 @@ namespace lz4 {
 const std::string ENCODED_HEADER = "\tLZ_ENJOYTOOLS\t";
 
 /**
- * Prints the message & exits.
+ * Combines the header and the decompressed data into one readable ASTC file.
  */
-[[noreturn]] static void fail(const std::string& message) {
-    std::cerr << message << std::endl;
-    std::exit(1);
-}
-
-/**
- * Reads a whole file. Errors print & exit.
- * @param name filename
- */
-static std::string readFile(const std::string& name) {
-    std::ifstream file(name, std::ios::binary);
-    if (!file) {
-        fail("File not found: \"" + name + "\"");
-    }
-    return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
-}
-
-/**
- * Creates or overwrites a file with the given data. Errors print & exit.
- * @param name filename
- */
-static void writeFile(const std::string& name, const std::string& data) {
-    std::ofstream file(name, std::ios::binary);
-    if (!file) {
-        fail("File could not be created: \"" + name + "\"");
-    }
-    file << data;
-    file.close();
-    if (!file) {
-        fail("File could not be written: \"" + name + "\"");
-    }
-}
-
-/**
- * Combines the header file and the decompressed data file into one readable file.
- */
-void decompress(const std::string& dataFile, const std::string& headerFile, const std::string& outFile) {
-    const std::string header = readFile(headerFile);
-    const std::string data = readFile(dataFile);
-
+void decompress(const std::string& header, const std::string& data, std::string* astc) {
     // check starting block
     std::uint64_t size = 0;
     const std::size_t blockStart = ENCODED_HEADER.size() + sizeof(size);
     if (data.size() < blockStart || data.rfind(ENCODED_HEADER, 0) != 0) {
-        fail("Not a gen5w file: \"" + dataFile + "\"");
+        throw std::runtime_error("Not a gen5w file");
     }
 
     data.copy(reinterpret_cast<char*>(&size), sizeof(size), ENCODED_HEADER.size());
     if (size > LZ4_MAX_INPUT_SIZE) {
-        fail("File is damaged: \"" + dataFile + "\"");
+        throw std::runtime_error("File is damaged");
     }
 
     std::string result(size, '\0');
@@ -75,46 +33,43 @@ void decompress(const std::string& dataFile, const std::string& headerFile, cons
             static_cast<int>(data.size() - blockStart),
             static_cast<int>(size));
     if (written < 0 || static_cast<std::uint64_t>(written) != size) {
-        fail("File is damaged: \"" + dataFile + "\"");
+        throw std::runtime_error("File is damaged");
     }
 
-    writeFile(outFile, header + result);
+    *astc = header + result;
 }
 
 /**
- * Compresses ASTC files into a header and a lz4 data file
+ * Compresses an ASTC file into a header and lz4 data.
  */
-void compress(const std::string& inFile, const std::string& dataFile, const std::string& headerFile) {const std::string ASTC_MAGIC = "\x13\xAB\xA1\x5C";
+void compress(const std::string& astc, std::string* header, std::string* data) {
+    const std::string ASTC_MAGIC = "\x13\xAB\xA1\x5C";
     const std::size_t ASTC_HEADER_SIZE = 16;
-    const std::string file = readFile(inFile);
-    if (file.size() <= ASTC_HEADER_SIZE || file.rfind(ASTC_MAGIC, 0) != 0) {
-        fail("Not an ASTC file, cannot be read: \"" + inFile + "\"");
+    if (astc.size() <= ASTC_HEADER_SIZE || astc.rfind(ASTC_MAGIC, 0) != 0) {
+        throw std::runtime_error("Not an ASTC file, cannot be read");
     }
 
     // cut out data part
-    const std::string data = file.substr(ASTC_HEADER_SIZE);
-    if (data.size() > LZ4_MAX_INPUT_SIZE) {
-        fail("File cannot be encoded: \"" + dataFile + "\"");
+    const std::string blocks = astc.substr(ASTC_HEADER_SIZE);
+    if (blocks.size() > LZ4_MAX_INPUT_SIZE) {
+        throw std::runtime_error("File cannot be encoded");
     }
 
-    std::string result(LZ4_compressBound(static_cast<int>(data.size())), '\0');
+    std::string result(LZ4_compressBound(static_cast<int>(blocks.size())), '\0');
     const int written = LZ4_compress_default(
-            data.data(),
+            blocks.data(),
             &result[0],
-            static_cast<int>(data.size()),
-            LZ4_compressBound(static_cast<int>(data.size())));
+            static_cast<int>(blocks.size()),
+            LZ4_compressBound(static_cast<int>(blocks.size())));
     if (written <= 0) {
-        fail("File could not be compressed: \"" + inFile + "\"");
+        throw std::runtime_error("File could not be compressed");
     }
     result.resize(written);  // cut off the unused buffer
 
-    // write header
-    const std::string header = file.substr(0, ASTC_HEADER_SIZE);
-    writeFile(headerFile, header);
-    // write data
-    const std::uint64_t size = data.size();
+    const std::uint64_t size = blocks.size();
     const std::string sizeField(reinterpret_cast<const char*>(&size), sizeof(size));
-    writeFile(dataFile,  ENCODED_HEADER + sizeField + result);
+    *header = astc.substr(0, ASTC_HEADER_SIZE);
+    *data = ENCODED_HEADER + sizeField + result;
 }
 
 }
