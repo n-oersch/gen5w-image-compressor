@@ -1,8 +1,10 @@
 #include <cstdio>
 #include <cstdlib>
+#include <regex>
 #include <stdexcept>
 #include <string>
 
+#include "astc.hpp"
 #include "files.hpp"
 #include "lz4.hpp"
 
@@ -22,12 +24,12 @@ struct FileNames {
 static void printHelp(const char* program) {
     printf("Usage: %s (-c FILE | -d FILE)\n\n", program);
     printf("  -h, --help             Prints all options.\n");
-    printf("  -c, --compress FILE    Compresses the given file into the gen5w format.\n");
-    printf("                         New $FILE.header & $FILE.lz4 files are created.\n");
-    printf("  -d, --decompress FILE  Decompresses gen5w files into a single readable file.\n");
+    printf("  -c, --compress FILE    Compresses the given PNG file into the gen5w format.\n");
+    printf("                         New $FILE.astc.header & $FILE.astc.lz4 files are created.\n");
+    printf("  -d, --decompress FILE  Decompresses gen5w files into a single PNG file.\n");
     printf("                         The files are $FILE.header & $FILE.lz4\n");
     printf("  -o, --output FILE      Specifies the output filename.\n");
-    printf(".                        In compress mode $FILE.header & $FILE.lz4 are created.\n");
+    printf("                         In compress mode $FILE.header & $FILE.lz4 are created.\n");
 }
 
 /**
@@ -73,8 +75,8 @@ static Options readOptions(int argc, char* argv[]) {
 
 /**
  * Sets all three file names.
- * --compress "a.astc":        a.astc -> a.astc.header + a.astc.lz4
- * --decompress "a.astc":      a.astc.header + a.astc.lz4 -> a.astc
+ * --compress "a.png":         a.png -> a.png.astc.header + a.png.astc.lz4
+ * --decompress "a.png.astc":  a.png.astc.header + a.png.astc.lz4 -> a.png
  * --output replaces the out filename(s).
  */
 static FileNames setFileNames(const Options& options) {
@@ -87,7 +89,7 @@ static FileNames setFileNames(const Options& options) {
         if (!options.output.empty()) {
             outfile = options.output;
         } else {
-            outfile = options.compress;
+            outfile = options.compress + ".astc";
         }
         files.compressedHeader = outfile + ".header";
         files.compressedData = outfile + ".lz4";
@@ -104,7 +106,10 @@ static FileNames setFileNames(const Options& options) {
         if (!options.output.empty()) {
             outfile = options.output;
         } else {
-            outfile = name;
+            outfile = std::regex_replace(name, std::regex("\\.astc$"), "");
+        }
+        if (!outfile.ends_with(".png")) {
+            outfile += ".png";
         }
         files.decompressed = outfile;
     }
@@ -116,11 +121,14 @@ int main(int argc, char* argv[]) {
     FileNames files = setFileNames(options);
 
     if (!options.compress.empty()) {
-        const std::string astc = readFile(files.decompressed);
+        const std::string png = readFile(files.decompressed);
         try {
+            std::string astcData;
+            astc::compress(png, astc::BlockSize::Size4x4, &astcData);
+
             std::string header;
             std::string data;
-            lz4::compress(astc, &header, &data);
+            lz4::compress(astcData, &header, &data);
             writeFile(files.compressedHeader, header);
             writeFile(files.compressedData, data);
         } catch (const std::runtime_error& error) {
@@ -130,9 +138,11 @@ int main(int argc, char* argv[]) {
         const std::string header = readFile(files.compressedHeader);
         const std::string data = readFile(files.compressedData);
         try {
-            std::string astc;
-            lz4::decompress(header, data, &astc);
-            writeFile(files.decompressed, astc);
+            std::string astcData;
+            lz4::decompress(header, data, &astcData);
+            std::string png;
+            astc::decompress(astcData, &png);
+            writeFile(files.decompressed, png);
         } catch (const std::runtime_error& error) {
             fail(std::string(error.what()) + ": \"" + files.compressedData + "\"");
         }
